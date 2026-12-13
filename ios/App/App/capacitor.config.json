@@ -1,0 +1,30 @@
+{
+	"appId": "com.fuel.calorietracker",
+	"appName": "Fuel",
+	"webDir": "www",
+	"backgroundColor": "#07080b",
+	"ios": {
+		"contentInset": "never",
+		"backgroundColor": "#07080b",
+		"scrollEnabled": false,
+		"allowsLinkPreview": false
+	},
+	"plugins": {
+		"Keyboard": {
+			"resize": "native"
+		},
+		"StatusBar": {
+			"overlaysWebView": true,
+			"style": "DARK"
+		}
+	},
+	"packageClassList": [
+		"HapticsPlugin",
+		"KeyboardPlugin",
+		"PreferencesPlugin",
+		"HealthPlugin",
+		"AppPlugin",
+		"LocalNotificationsPlugin",
+		"StatusBarPlugin"
+	]
+}

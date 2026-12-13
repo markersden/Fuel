@@ -1,0 +1,32 @@
+{
+  "appId": "com.fuel.calorietracker",
+  "appName": "Fuel",
+  "webDir": "www",
+  "backgroundColor": "#07080b",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#07080b",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false
+  },
+  "android": {
+    "backgroundColor": "#0c0c0d",
+    "includePlugins": [
+      "@capacitor/app",
+      "@capacitor/haptics",
+      "@capacitor/keyboard",
+      "@capacitor/local-notifications",
+      "@capacitor/preferences",
+      "@capacitor/status-bar"
+    ]
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "native"
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK"
+    }
+  }
+}

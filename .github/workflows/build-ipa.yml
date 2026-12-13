@@ -1,0 +1,147 @@
+name: Build Fuel IPA and APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# a newer push replaces an older build that is still waiting
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    # Intel Mac pool: GitHub's Apple-chip Macs (macos-latest / macos-15) have been too busy
+    # to start the job at all. Switch back to macos-latest if this label is ever retired.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Copy the app into the iOS project
+        run: npx cap sync ios
+
+      - name: Build the app (unsigned)
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package as IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          # Ad-hoc sign so the HealthKit permission travels inside the app.
+          # Sideloadly re-signs with your Apple ID when installing.
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements Payload/App.app
+          codesign -d --entitlements - Payload/App.app || true
+          zip -qry Fuel.ipa Payload
+          ls -lh Fuel.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fuel-ipa
+          path: Fuel.ipa
+          retention-days: 30
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      - name: App icon and splash
+        run: |
+          command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; }
+          ICON=ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          SPLASH=ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732.png
+          RES=android/app/src/main/res
+          # plain PNG icons instead of Capacitor's default adaptive icon
+          rm -rf $RES/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir=$RES/mipmap-${d%%:*}; size=${d##*:}; mkdir -p $dir
+            convert $ICON -resize ${size}x${size} $dir/ic_launcher.png
+            cp $dir/ic_launcher.png $dir/ic_launcher_round.png
+            rm -f $dir/ic_launcher_foreground.png
+          done
+          # every splash.png Capacitor made, replaced at its own size
+          find $RES -name splash.png | while read f; do
+            wh=$(identify -format '%wx%h' "$f")
+            convert $SPLASH -resize "${wh}^" -gravity center -extent "$wh" "$f"
+          done
+
+      - name: Copy the app into the Android project
+        run: npx cap sync android
+
+      - name: Build the APK
+        run: |
+          # the same signing key on every build, so a new APK installs over the old one
+          mkdir -p ~/.android
+          cp android-signing/debug.keystore ~/.android/debug.keystore
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../Fuel.apk
+          ls -lh ../Fuel.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fuel-apk
+          path: Fuel.apk
+          retention-days: 30
+
+  release:
+    needs: [ios, android]
+    # publish whatever built; a failed build keeps the previous file on the release
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.ios.result == 'success' || needs.android.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Publish to the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -lh out
+          gh release view latest >/dev/null 2>&1 || gh release create latest \
+            --title "Fuel (latest build)" --latest --target "$GITHUB_SHA" \
+            --notes "**iPhone:** download **Fuel.ipa** and install it with [Sideloadly](https://sideloadly.io) using your Apple ID. **Android:** download **Fuel.apk** on the phone, open it and allow installing from this source. Your data stays when you install over the old app."
+          gh release edit latest \
+            --notes "**iPhone:** download **Fuel.ipa** and install it with [Sideloadly](https://sideloadly.io) using your Apple ID. **Android:** download **Fuel.apk** on the phone, open it and allow installing from this source. Your data stays when you install over the old app."
+          gh release upload latest out/* --clobber
