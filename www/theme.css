@@ -378,3 +378,18 @@ body{font-family:var(--sys);letter-spacing:-.005em}
 .cpr.typing .cpn small{color:var(--ink3)}
 .cpr.typing .cpk{color:var(--ink3)}
 
+
+/* fasting timer */
+.fcard{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:16px}
+.fcard .ftop{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.fcard .ftop b{font:500 38px/1 var(--mono);letter-spacing:-.04em;color:var(--ink)}
+.fgoal{font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);white-space:nowrap}
+.fgoal.ok{color:var(--acc)}
+.fbar{height:6px;border-radius:3px;background:var(--trk);margin:14px 0 10px;overflow:hidden}
+.fbar i{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .6s ease}
+.fmeta{display:flex;justify-content:space-between;gap:10px;font:500 11px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:14px}
+.fcard .btn,.fcard .btn2{width:100%;height:46px}
+.fchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.fchips button{height:36px;border-radius:10px;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);color:var(--ink2);font:600 13px/1 var(--mono)}
+.fchips button.on{background:var(--ink);color:var(--bg);box-shadow:none}
+.fnote{margin:12px 0 14px}

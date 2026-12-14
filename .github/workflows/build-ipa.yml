@@ -31,6 +31,11 @@ jobs:
       - name: Copy the app into the iOS project
         run: npx cap sync ios
 
+      - name: Add the Dynamic Island widget to the project
+        run: |
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby ios/scripts/add-live-activities.rb
+
       - name: Build the app (unsigned)
         run: |
           xcodebuild -version
@@ -50,6 +55,8 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
           # Ad-hoc sign so the HealthKit permission travels inside the app.
           # Sideloadly re-signs with your Apple ID when installing.
+          ls Payload/App.app/PlugIns
+          for x in Payload/App.app/PlugIns/*.appex; do codesign --force --sign - "$x"; done
           codesign --force --sign - --entitlements ios/App/App/App.entitlements Payload/App.app
           codesign -d --entitlements - Payload/App.app || true
           zip -qry Fuel.ipa Payload

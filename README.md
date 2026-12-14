@@ -101,6 +101,8 @@ The bar at the bottom shows where the meal takes your day: *"Protein +23 g · 43
 | 🔔 **Smart notifications** | *"48 g protein to go 💪"*, *"Today: 1,840 / 2,000 kcal 📊"*, meal check-ins that skip meals you've already logged |
 | 👟 **Automatic steps** | Read straight from the iPhone motion sensor, with burned calories estimated from distance and your weight. Optional Shortcuts action for Apple Watch and smart-scale data |
 | 💧 **Water tracking** | Tap glasses, or just type `2 glass water` |
+| ⏱ **Fasting timer** | 14:10, 16:8, 18:6 or 20:4, with a notification when your eating window opens |
+| 🏝 **Dynamic Island** | Calories left and your fasting timer on the Dynamic Island and Lock Screen (iPhone, iOS 16.2+) |
 | 🔒 **Private by design** | Your logs stay on your phone. No account, no server, no ads |
 
 ## 🧠 How the parser works
@@ -133,7 +135,7 @@ Every food is stored per 100 g with its own serving sizes (an egg is 50 g, a sli
 2. Open it and allow installing apps from your browser when Android asks.
 3. New builds install over the old one and keep your data.
 
-> Step counting and Apple Health are iPhone-only for now; everything else works the same on Android.
+> Step counting, Apple Health and the Dynamic Island are iPhone-only; everything else, the fasting timer included, works the same on Android.
 
 ## 🛠 Build it yourself
 
@@ -142,13 +144,14 @@ The IPA is built on a free GitHub macOS runner, so no Mac is required.
 ```text
 www/            the app: index.html, app.js, app.css + theme.css,
                 foods.js (core database) and foods-world.js (international additions)
-ios/            native iOS project (Capacitor 8), incl. the Shortcuts action
+ios/            native iOS project (Capacitor 8), incl. the Shortcuts action and
+                the FuelWidgets extension (Live Activities, added to the project at build time)
 .github/        workflow that builds an unsigned Fuel.ipa on every push
 ```
 
 Push to `main` and the **Build Fuel IPA** workflow produces the IPA as an artifact.
 
-**Stack:** vanilla JS · CSS themes · Capacitor 8 · Swift (CoreMotion, App Intents) · Local Notifications · Haptics · Preferences
+**Stack:** vanilla JS · CSS themes · Capacitor 8 · Swift (CoreMotion, App Intents, ActivityKit, WidgetKit) · Local Notifications · Haptics · Preferences
 
 ## 🗺 Roadmap
 
@@ -161,6 +164,7 @@ Push to `main` and the **Build Fuel IPA** workflow produces the IPA as an artifa
 - [ ] Barcode scanning for packaged foods
 - [ ] Recipe builder
 - [x] Android build
+- [x] Fasting timer and Dynamic Island
 - [ ] Step counting on Android
 
 ## 🙏 Credits

@@ -55,6 +55,8 @@
 	<string>Fuel reads your steps, active calories, weight and height to tailor your daily calorie budget.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Fuel saves your weigh-ins, water and, if you choose, the calories you eat to Apple Health.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

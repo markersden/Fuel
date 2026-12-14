@@ -75,6 +75,8 @@ function applyLoaded(j){
   if(j.prefs&&typeof j.prefs==='object')S.prefs=Object.assign(S.prefs,j.prefs);
   if(j.health&&typeof j.health==='object')S.health=j.health;
   if(Array.isArray(j.myFoods))S.myFoods=j.myFoods;if(Array.isArray(j.feed))S.feed=j.feed;if(j.badges&&typeof j.badges==='object')S.badges=j.badges;S.badgesSeen=!!j.badgesSeen;if(j.ev)S.ev=j.ev;if(j.lastDigest)S.lastDigest=j.lastDigest;
+  S.fast=j.fast&&+j.fast.start>0&&+j.fast.goalH>0?{start:+j.fast.start,goalH:+j.fast.goalH}:null;
+  S.fasts=Array.isArray(j.fasts)?j.fasts.filter(function(f){return f&&+f.start>0&&+f.end>=+f.start}).slice(0,60):[];
   return true;
 }
 function loadSync(){
@@ -86,7 +88,7 @@ function loadSync(){
   }catch(e){}
   return false;
 }
-function snapshot(){return JSON.stringify({v:3,entries:S.entries,weights:S.weights,water:S.water,profile:S.profile,prefs:S.prefs,health:S.health,myFoods:S.myFoods||[],feed:S.feed||[],badges:S.badges||{},badgesSeen:!!S.badgesSeen,ev:S.ev||{},lastDigest:S.lastDigest||''})}
+function snapshot(){return JSON.stringify({v:3,entries:S.entries,weights:S.weights,water:S.water,profile:S.profile,prefs:S.prefs,health:S.health,myFoods:S.myFoods||[],feed:S.feed||[],badges:S.badges||{},badgesSeen:!!S.badgesSeen,ev:S.ev||{},lastDigest:S.lastDigest||'',fast:S.fast||null,fasts:S.fasts||[]})}
 var saveT=null;
 function save(){
   var s=snapshot();
@@ -213,6 +215,7 @@ function buildToday(){
   '<div class="sug" id="sug">'+['2 eggs','1 banana','1 bowl oatmeal','1 cup coffee','2 roti','1 bowl dal','200g chicken breast','1 slice pizza','1 cup rice','1 scoop whey','1 apple','1 greek yogurt'].map(function(s){return'<button class="press" data-sug="'+s+'">'+s+'</button>'}).join('')+'</div>'+
   '<div class="sh6"><h3>Daily quests</h3><span id="qS">0 of 3</span></div><div id="quests" style="display:flex;flex-direction:column;gap:14px"></div>'+
   '<div class="sh6"><h3>Water</h3><span id="wSub"></span></div><div class="wcard rise" id="waterCard"><div class="glasses" id="wDots"></div><div class="wfoot"><span id="wTxt"></span><span style="display:flex;gap:6px"><button class="pm press" id="wMinus" aria-label="Remove a glass">−</button><button class="pm press" id="wPlus" aria-label="Add a glass">+</button></span></div></div>'+
+  '<div class="sh6"><h3>Fasting</h3><span id="fSub"></span></div><div class="fcard rise" id="fastCard"></div>'+
   '<div class="sh6"><h3>Activity</h3></div><div id="actTiles"></div>'+
   '<div class="sh6"><h3>Today’s log</h3><span id="logN"></span></div><div id="meals"></div>';
   $('tGo').onclick=function(){hap('light');setDay(today())};
@@ -299,7 +302,7 @@ function renderToday(){
     qh+='<div class="qst'+(ok?' done':'')+'"><span class="qi">'+ico(ok?'check':q[4])+'</span><span class="qt"><b>'+q[0]+'</b><small>'+fmt(Math.min(q[1],q[2]))+' of '+fmt(q[2])+'</small><div class="qb"><i style="width:'+Math.min(100,q[1]/q[2]*100).toFixed(1)+'%"></i></div></span><span class="qx">+'+q[3]+' XP</span></div>'});
   $('quests').innerHTML=qh;$('qS').textContent=dn+' of 3';
   $('logN').textContent=fmt(s.k)+' kcal';
-  renderActivity();renderWater();renderMeals(list);updateBell();
+  renderActivity();renderWater();renderFast();renderMeals(list);updateBell();liveBudget();liveFast();
 }
 function renderActivity(){
   var t=today(),isT=viewDate===t,h=S.health,html;
@@ -506,6 +509,10 @@ function renderProfile(){
       :'<p class="hint" style="margin:10px 0 12px">Bring in steps, burned calories, weight and height, and send your weigh-ins, water and meals back. Works with data from Google Fit, Fitbit or any watch that syncs to Apple Health.</p><button class="btn press" id="pfHK">Connect Apple Health</button>')+
     '</div>';
   }
+  if(IOS)h+='<div class="card"><div class="ch" style="margin-bottom:4px"><div><h2>Dynamic Island</h2><span class="sub">Also on the Lock Screen</span></div></div><div class="list">'+
+    swRow('live','Calories left','Live ring and kcal left, updated as you log')+
+    swRow('liveFast','Fasting timer','Counts up while you fast, even with Fuel closed')+'</div>'+
+    '<p class="hint" style="margin-top:8px">If nothing shows, check Settings → Fuel → Live Activities is on. iOS hides them after about 8 hours; opening Fuel brings them back.</p></div>';
   if(NATIVE)h+=remindersCard();
   h+=badgesCard();
   h+='<div class="card"><div class="ch"><div><h2>AI food lookup</h2><span class="sub">'+(sampleFn?'Using your Claude account':key?(key.indexOf('sk-ant-')===0?'Anthropic key saved':'Gemini key saved'):'Fills in any food that isn\u2019t in the database')+'</span></div>'+
@@ -530,7 +537,7 @@ function renderProfile(){
   $('pfExport').onclick=function(){hap('light');exportData()};
   bindBadges($('profile'));bindReminders($('profile'));
   $('pfReset').onclick=function(){hap('warning');resetSheet()};
-  $('profile').querySelectorAll('.sw').forEach(function(sw){sw.onclick=function(){var k=sw.getAttribute('data-pref');S.prefs[k]=!S.prefs[k];sw.setAttribute('aria-checked',S.prefs[k]);hap('medium');save();if(k==='addExercise')renderToday()}});
+  $('profile').querySelectorAll('.sw').forEach(function(sw){sw.onclick=function(){var k=sw.getAttribute('data-pref');S.prefs[k]=!S.prefs[k];sw.setAttribute('aria-checked',S.prefs[k]);hap('medium');save();if(k==='addExercise')renderToday();if(k==='live')liveBudget(true);if(k==='liveFast'){liveFastKey='?';liveFast()}}});
 }
 function swRow(k,t,s){return'<div class="row"><span class="rl"><b>'+t+'</b><small>'+s+'</small></span><button class="sw" role="switch" data-pref="'+k+'" aria-checked="'+!!S.prefs[k]+'" aria-label="'+t+'"></button></div>'}
 function timeAgo(ts){var m=Math.round((Date.now()-ts)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
@@ -1127,6 +1134,10 @@ function num(v){
 }
 function handleUrl(url){
   if(!url||String(url).indexOf('fuel:')!==0)return;
+  /* buttons on the Dynamic Island / Lock Screen */
+  var path=String(url).replace(/^fuel:\/*/i,'').split('?')[0].replace(/\/+$/,'').toLowerCase();
+  if(path==='log'){if(sheetOpen)closeSheet();if(cur!=='today')go('today');setTimeout(function(){if(S.profile)composer(autoMeal())},sheetOpen?450:250);return}
+  if(path==='fast'||path==='fast/end'){if(sheetOpen)closeSheet();if(cur!=='today')go('today');if(path==='fast/end'&&S.fast)setTimeout(function(){fastEnd(false)},300);return}
   var q={};
   try{(String(url).split('?')[1]||'').split('&').forEach(function(p){if(!p)return;var kv=p.split('=');q[decodeURIComponent(kv[0]).toLowerCase()]=decodeURIComponent((kv.slice(1).join('=')||'').replace(/\+/g,' '))})}catch(e){return}
   applyImport(q,/^\d{4}-\d{2}-\d{2}$/.test(q.date||'')?q.date:today(),true);
@@ -1766,6 +1777,85 @@ function cpCommit(){
 }
 
 /* =========================================================
+   FASTING TIMER  (S.fast = {start, goalH} while fasting; S.fasts = finished fasts, newest first)
+   ========================================================= */
+var FAST_GOALS=[14,16,18,20];
+function fastGoal(){return S.prefs.fastGoal||16}
+function hms(ms){var s=Math.floor(Math.max(0,ms)/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0')}
+function hmTxt(ms){var m=Math.round(Math.max(0,ms)/60000);return Math.floor(m/60)+' h '+(m%60)+' min'}
+function clockTxt(t){return new Date(t).toLocaleTimeString(LOC,{hour:'numeric',minute:'2-digit'})}
+function renderFast(){
+  var el=$('fastCard');if(!el)return;var F=S.fast,h;
+  if(F){
+    var goal=F.goalH*3600000,run=Date.now()-F.start,done=run>=goal;
+    h='<div class="ftop"><b class="num" id="fT">'+hms(run)+'</b><span class="fgoal'+(done?' ok':'')+'" id="fS">'+(done?'Goal reached':'of '+F.goalH+' h')+'</span></div>'+
+      '<div class="fbar"><i id="fB" style="width:'+Math.min(100,run/goal*100).toFixed(2)+'%"></i></div>'+
+      '<div class="fmeta"><span>Started '+clockTxt(F.start)+'</span><span>Eat from '+clockTxt(F.start+goal)+'</span></div>'+
+      '<button class="btn2 press" id="fEnd">End fast</button>';
+  }else{
+    var last=(S.fasts||[])[0],g=fastGoal();
+    h='<div class="fchips">'+FAST_GOALS.map(function(x){return'<button class="press'+(x===g?' on':'')+'" data-fg="'+x+'">'+x+':'+(24-x)+'</button>'}).join('')+'</div>'+
+      '<p class="hint fnote">'+(last?'Last fast '+hmTxt(last.end-last.start)+(last.end-last.start>=last.goalH*3600000?' · goal reached':' · ended early'):'Fast for '+g+' hours, eat in the other '+(24-g)+'. The timer keeps going when Fuel is closed.')+'</p>'+
+      '<button class="btn press" id="fStart">Start '+g+' h fast</button>';
+  }
+  el.innerHTML=h;
+  var sub=$('fSub');if(sub)sub.textContent=F?F.goalH+':'+(24-F.goalH):'';
+  var st=$('fStart');if(st)st.onclick=fastStart;
+  var en=$('fEnd');if(en)en.onclick=function(){fastEnd(false)};
+  el.querySelectorAll('[data-fg]').forEach(function(b){b.onclick=function(){hap('tick');S.prefs.fastGoal=+b.getAttribute('data-fg');save();renderFast()}});
+}
+function fastStart(){
+  S.fast={start:Date.now(),goalH:fastGoal()};save();hap('success');renderFast();
+  toast('Fast started · eat from '+clockTxt(S.fast.start+S.fast.goalH*3600000));
+  fastNotif();liveFast();
+}
+function fastEnd(quiet){
+  var F=S.fast;if(!F)return;
+  var rec={start:F.start,end:Date.now(),goalH:F.goalH};
+  if(rec.end-rec.start<60000){S.fast=null;save();hap('light');renderFast();fastNotif();liveFast();if(!quiet)toast('Fast cancelled');return}
+  S.fasts=[rec].concat(S.fasts||[]).slice(0,60);S.fast=null;save();hap('medium');renderFast();fastNotif();liveFast();
+  if(!quiet)toast('Fast ended · '+hmTxt(rec.end-rec.start),function(){S.fasts=S.fasts.slice(1);S.fast=F;save();renderFast();fastNotif();liveFast()});
+}
+/* a lock-screen notification when the goal is reached (only if notifications are on) */
+function fastNotif(){
+  if(!NATIVE)return;
+  call('LocalNotifications','cancel',{notifications:[{id:900}]}).catch(function(){}).then(function(){
+    if(!S.fast||!rem().on)return;var at=S.fast.start+S.fast.goalH*3600000;if(at<=Date.now()+30000)return;
+    return call('LocalNotifications','schedule',{notifications:[{id:900,title:'Fast complete ✅',body:S.fast.goalH+' hours done. Your eating window is open.',schedule:{at:new Date(at)},extra:{go:'today'}}]});
+  }).catch(function(){});
+}
+setInterval(function(){
+  if(!S.fast||cur!=='today'||document.visibilityState!=='visible')return;
+  var t=$('fT');if(!t)return;var run=Date.now()-S.fast.start,goal=S.fast.goalH*3600000;
+  t.textContent=hms(run);$('fB').style.width=Math.min(100,run/goal*100).toFixed(2)+'%';
+  if(run>=goal&&!$('fS').classList.contains('ok'))renderFast();
+},1000);
+
+/* =========================================================
+   LIVE ACTIVITIES  (Dynamic Island + Lock Screen, iPhone only, native plugin "FuelLive")
+   ========================================================= */
+var liveT=null,liveKey='',liveFastKey='';
+function liveBudget(force){
+  if(!IOS||!S.profile)return;
+  if(force)liveKey='';
+  clearTimeout(liveT);liveT=setTimeout(function(){
+    if(S.prefs.live===false){if(liveKey!=='off'){liveKey='off';call('FuelLive','budgetEnd').catch(function(){})}return}
+    var t=today(),s=sum(dayList(t)),B=budget(t),P=plan(),end=pd(t);end.setHours(23,59,59,0);
+    var d={left:Math.round(B-s.k),eaten:Math.round(s.k),budget:Math.round(B),
+      protein:P.p?s.p/P.p:0,carbs:P.c?s.c/P.c:0,fat:P.f?s.f/P.f:0,proteinLeft:Math.max(0,Math.round(P.p-s.p)),staleAt:+end};
+    var key=JSON.stringify(d);if(key===liveKey)return;liveKey=key;
+    call('FuelLive','budget',d).catch(function(){liveKey=''});
+  },500);
+}
+function liveFast(){
+  if(!IOS)return;
+  var want=S.fast&&S.prefs.liveFast!==false,key=want?S.fast.start+':'+S.fast.goalH:'';
+  if(key===liveFastKey)return;liveFastKey=key;
+  if(want)call('FuelLive','fastStart',{start:S.fast.start,end:S.fast.start+S.fast.goalH*3600000,goalH:S.fast.goalH}).catch(function(){liveFastKey=''});
+  else call('FuelLive','fastEnd').catch(function(){});
+}
+
+/* =========================================================
    STEPS FROM THE IPHONE MOTION SENSOR (automatic, no HealthKit needed)
    ========================================================= */
 var motionBusy=false,motionLast=0;
@@ -1834,6 +1924,7 @@ function boot(){
     if(!S.profile)openOnboarding(0);
     if(S.prefs.health)syncHealth(false);
     initClaude();initUrls();burstInbox();
+    if(IOS){if(S.prefs.live===undefined)S.prefs.live=true;if(S.prefs.liveFast===undefined)S.prefs.liveFast=true;liveBudget(true);liveFast()}
     if(IOS&&S.profile&&!S.prefs.health&&S.prefs.motion!=='denied'&&S.prefs.motion!==false){S.prefs.hkBlocked=true;setTimeout(function(){syncMotion(false)},1800)}
     setInterval(function(){if(document.visibilityState==='visible'&&S.prefs.motion===true)syncMotion(false)},60000);
     if(S.prefs.rem&&S.prefs.rem.on){S.prefs.rem.on=false;save()}
@@ -1847,6 +1938,8 @@ function boot(){
       dirty();renderToday();
       if(S.prefs.health&&Date.now()-S.lastSync>60000)syncHealth(false);
       burstInbox();setTimeout(dailyDigest,600);queueReminders();
+      /* iOS ends Live Activities after about 8 hours: bring them back when Fuel is opened */
+      liveBudget(true);liveFastKey='';liveFast();
       if(S.prefs.motion===true&&Date.now()-motionLast>20000)syncMotion(false);
     }
   });

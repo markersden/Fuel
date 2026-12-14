@@ -5,5 +5,6 @@ import Capacitor
 class FuelViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(FuelMotionPlugin())
+        bridge?.registerPluginInstance(FuelLivePlugin())
     }
 }
