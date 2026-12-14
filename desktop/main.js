@@ -77,10 +77,13 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   app.setAppUserModelId('com.fuel.calorietracker.desktop');
-  // only what Fuel uses: copying a backup to the clipboard
-  session.defaultSession.setPermissionRequestHandler((wc, permission, done) => {
-    done(permission === 'clipboard-sanitized-write');
+  // only what Fuel uses: copying a backup to the clipboard, and the camera for barcode scanning
+  const allowed = new Set(['clipboard-sanitized-write', 'media']);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => {
+    if (permission === 'media') return done(!(details.mediaTypes || []).includes('audio'));
+    done(allowed.has(permission));
   });
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => allowed.has(permission));
   createWindow();
 });
 

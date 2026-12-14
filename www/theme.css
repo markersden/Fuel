@@ -402,3 +402,15 @@ body{font-family:var(--sys);letter-spacing:-.005em}
     box-shadow:0 0 0 1px var(--line),0 30px 80px rgba(0,0,0,.35)}
   *{scrollbar-width:thin;scrollbar-color:var(--s3) transparent}
 }
+
+/* packaged foods and barcode scanner */
+.srow{display:flex;gap:8px;align-items:center}
+.srow .fld{flex:1;margin:0}
+.srow .circ{width:46px;height:46px;flex:none;border-radius:14px}
+.offbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;margin:10px 0 4px;border-radius:14px;background:var(--s2);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink)}
+.offbtn .i{width:20px;height:20px;flex:none;color:var(--acc)}
+.offbtn b{display:block;font-size:14px;font-weight:600}
+.offbtn small{display:block;font-size:12px;color:var(--ink3);margin-top:2px}
+.scanbox{position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#000;margin:4px 0 10px}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanbox .scanline{position:absolute;left:12%;right:12%;top:50%;height:2px;background:var(--acc);box-shadow:0 0 12px var(--acc);opacity:.85}

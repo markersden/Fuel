@@ -28,6 +28,10 @@ jobs:
       - name: Install Capacitor
         run: npm install
 
+      - name: Add the Fuel AI address
+        run: node scripts/inject-ai-url.js
+        env:
+          FUEL_AI_URL: ${{ secrets.FUEL_AI_URL }}
       - name: Copy the app into the iOS project
         run: npx cap sync ios
 
@@ -86,6 +90,10 @@ jobs:
       - name: Install Capacitor
         run: npm install
 
+      - name: Add the Fuel AI address
+        run: node scripts/inject-ai-url.js
+        env:
+          FUEL_AI_URL: ${{ secrets.FUEL_AI_URL }}
       - name: Create the Android project
         run: npx cap add android
 
@@ -110,7 +118,12 @@ jobs:
           done
 
       - name: Copy the app into the Android project
-        run: npx cap sync android
+        run: |
+          npx cap sync android
+          # camera for barcode scanning
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.CAMERA' $M || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n</manifest>#' $M
+          grep -n 'permission' $M
 
       - name: Build the APK
         run: |
@@ -142,6 +155,10 @@ jobs:
         with:
           node-version: 22
 
+      - name: Add the Fuel AI address
+        run: node ../scripts/inject-ai-url.js
+        env:
+          FUEL_AI_URL: ${{ secrets.FUEL_AI_URL }}
       - name: Install Electron
         run: npm install --no-audit --no-fund
 

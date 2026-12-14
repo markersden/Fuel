@@ -515,9 +515,10 @@ function renderProfile(){
     '<p class="hint" style="margin-top:8px">If nothing shows, check Settings → Fuel → Live Activities is on. iOS hides them after about 8 hours; opening Fuel brings them back.</p></div>';
   if(NATIVE)h+=remindersCard();
   h+=badgesCard();
-  h+='<div class="card"><div class="ch"><div><h2>AI food lookup</h2><span class="sub">'+(sampleFn?'Using your Claude account':key?(key.indexOf('sk-ant-')===0?'Anthropic key saved':'Gemini key saved'):'Fills in any food that isn\u2019t in the database')+'</span></div>'+
+  h+='<div class="card"><div class="ch"><div><h2>AI food lookup</h2><span class="sub">'+(sampleFn?'Using your Claude account':key?(key.indexOf('sk-ant-')===0?'Using your Anthropic key':'Using your Gemini key'):cloudOn()?'Fuel AI \u00b7 free, no key needed':'Off')+'</span></div>'+
     '<span class="status '+(aiReady()?'ok':'off')+'">'+(aiReady()?'On':'Off')+'</span></div>'+
-    (sampleFn?'':'<button class="btn2 press" id="pfKey">'+(key?'Change key':'Add Gemini key')+'</button>')+'</div>'+
+    (sampleFn||key?'':'<div class="list">'+swRow('cloudAI','Fuel AI','Works out foods that aren\u2019t in the database, and reads meal photos. Only the food text or photo is sent.')+'</div>')+
+    (sampleFn?'':'<button class="btn2 press" id="pfKey" style="margin-top:8px">'+(key?'Change your key':'Use my own Gemini key (optional)')+'</button>')+'</div>'+
   '<div class="card list">'+
     '<button class="row press" id="pfExport"><span class="rl"><b>Back up my data</b><small>A file or text with all your logs</small></span>'+ico('chev','chev')+'</button>'+
     '<button class="row press" id="pfRestore"><span class="rl"><b>Restore from backup</b><small>Move your data from another phone or PC</small></span>'+ico('chev','chev')+'</button>'+
@@ -539,7 +540,7 @@ function renderProfile(){
   bindBadges($('profile'));bindReminders($('profile'));
   $('pfReset').onclick=function(){hap('warning');resetSheet()};
   $('pfRestore').onclick=function(){hap('light');restoreSheet()};
-  $('profile').querySelectorAll('.sw').forEach(function(sw){sw.onclick=function(){var k=sw.getAttribute('data-pref');S.prefs[k]=!S.prefs[k];sw.setAttribute('aria-checked',S.prefs[k]);hap('medium');save();if(k==='addExercise')renderToday();if(k==='live')liveBudget(true);if(k==='liveFast'){liveFastKey='?';liveFast()}}});
+  $('profile').querySelectorAll('.sw').forEach(function(sw){sw.onclick=function(){var k=sw.getAttribute('data-pref');S.prefs[k]=!S.prefs[k];sw.setAttribute('aria-checked',S.prefs[k]);hap('medium');save();if(k==='addExercise')renderToday();if(k==='live')liveBudget(true);if(k==='cloudAI')setTimeout(renderProfile,250);if(k==='liveFast'){liveFastKey='?';liveFast()}}});
 }
 function swRow(k,t,s){return'<div class="row"><span class="rl"><b>'+t+'</b><small>'+s+'</small></span><button class="sw" role="switch" data-pref="'+k+'" aria-checked="'+!!S.prefs[k]+'" aria-label="'+t+'"></button></div>'}
 function timeAgo(ts){var m=Math.round((Date.now()-ts)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
@@ -641,10 +642,88 @@ function addEntries(list,msg){
 }
 
 /* search */
+/* =========================================================
+   PACKAGED FOODS  (Open Food Facts: free, no key; values from the product's own label)
+   ========================================================= */
+var OFF_FIELDS='code,product_name,product_name_en,brands,nutriments,serving_quantity,product_quantity';
+function offBrand(b){b=Array.isArray(b)?b[0]:String(b||'').split(',')[0];b=String(b||'').replace(/^[a-z]{2}:/,'').replace(/-/g,' ').trim();return b?b.replace(/\b\w/g,function(c){return c.toUpperCase()}):''}
+function offFood(p){
+  if(!p)return null;var n=p.nutriments||{},k=+n['energy-kcal_100g'];
+  if(!(k>0)&&+n.energy_100g>0)k=+n.energy_100g/4.184;
+  var nm=String(p.product_name_en||p.product_name||'').trim();if(!(k>0)||!nm)return null;
+  var brand=offBrand(p.brands),name=(brand&&nm.toLowerCase().indexOf(brand.toLowerCase())<0?brand+' ':'')+nm;
+  var units=[],sv=+p.serving_quantity,pk=+p.product_quantity;
+  if(sv>=3&&sv<=1500)units.push(['serving',r1(sv)]);
+  if(pk>=5&&pk<=3000&&(!sv||Math.abs(pk-sv)>1))units.push(['pack',r1(pk)]);
+  if(!units.length)units.push(['serving',100]);
+  return{id:'o'+p.code,name:name.slice(0,70),al:[nm.toLowerCase().slice(0,60),name.toLowerCase().slice(0,60)],k:r1(k),p:r1(+n.proteins_100g||0),c:r1(+n.carbohydrates_100g||0),f:r1(+n.fat_100g||0),fi:r1(+n.fiber_100g||0),units:units,pri:2,src:'off',code:String(p.code||'')};
+}
+function offFetch(url){
+  var ctl=window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort()},15000):null;
+  return fetch(url,{signal:ctl?ctl.signal:undefined}).then(function(r){if(tm)clearTimeout(tm);
+    if(r.status===404)return{};if(r.status===429)throw new Error('Too many searches. Wait a minute and try again.');if(!r.ok)throw new Error('The product database didn’t answer. Try again.');return r.json()},
+    function(e){if(tm)clearTimeout(tm);throw new Error(e&&e.name==='AbortError'?'The product database took too long.':'No internet connection.')});
+}
+function offSearch(q){
+  return offFetch('https://search.openfoodfacts.org/search?q='+encodeURIComponent(q)+'&page_size=20&fields='+OFF_FIELDS).then(function(j){
+    var seen={};return(j.hits||[]).map(offFood).filter(function(f){if(!f||seen[f.name.toLowerCase()])return false;seen[f.name.toLowerCase()]=1;return true}).slice(0,12)});
+}
+function offBarcode(code){
+  return offFetch('https://world.openfoodfacts.org/api/v2/product/'+encodeURIComponent(code)+'.json?fields='+OFF_FIELDS).then(function(j){return j&&j.status===1?offFood(j.product):null});
+}
+/* keep a picked product, so typing its name later finds it instantly */
+function keepFood(f){
+  if(!f||(f.src!=='off'))return;
+  S.myFoods=(S.myFoods||[]).filter(function(x){return x.id!==f.id});S.myFoods.push(f);save();buildDB();
+}
+
+/* ---------- barcode scanner (camera, ZXing; loaded only when used) ---------- */
+var zxLoading=null;
+function loadZX(){
+  if(window.ZXing)return Promise.resolve(window.ZXing);
+  if(zxLoading)return zxLoading;
+  zxLoading=new Promise(function(res,rej){var s=document.createElement('script');s.src='vendor/zxing.min.js';s.onload=function(){res(window.ZXing)};s.onerror=function(){zxLoading=null;rej(new Error('The scanner couldn’t load.'))};document.body.appendChild(s)});
+  return zxLoading;
+}
+var scanReader=null;
+function stopScan(){try{if(scanReader)scanReader.reset()}catch(e){}scanReader=null}
+function scanSheet(){
+  openSheet('Scan a barcode',mealChips()+
+    '<div class="scanbox"><video id="scV" playsinline muted autoplay></video><i class="scanline"></i></div>'+
+    '<p class="hint" id="scMsg" style="text-align:center">Point the camera at the barcode on the pack.</p>'+
+    '<div class="fld"><input id="scCode" inputmode="numeric" placeholder="Or type the barcode number" autocomplete="off"></div>'+
+    '<button class="btn2 press" id="scGo">Look up number</button>',function(root){
+    bindChips(root);
+    var done=false,msg=$('scMsg');
+    function found(code){
+      if(done)return;done=true;stopScan();hap('success');msg.textContent='Looking up '+code+'…';
+      offBarcode(code).then(function(f){
+        if(!f){done=false;msg.innerHTML='Barcode '+esc(code)+' isn’t in the product database yet. Try searching by name, or <button class="link" id="scQ">enter the calories yourself</button>.';
+          var q=$('scQ');if(q)q.onclick=function(){quickSheet('')};return}
+        keepFood(f);servingSheet(packServ(f));
+      },function(e){done=false;msg.textContent=e.message});
+    }
+    $('scGo').onclick=function(){var c=$('scCode').value.replace(/\D/g,'');if(c.length<6){toast('Type the full barcode number');return}found(c)};
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.textContent='This device can’t use the camera here. Type the barcode number instead.';$('scV').parentNode.hidden=true;return}
+    loadZX().then(function(ZX){
+      if(done||!$('scV'))return;
+      var hints=new Map();hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS,[ZX.BarcodeFormat.EAN_13,ZX.BarcodeFormat.EAN_8,ZX.BarcodeFormat.UPC_A,ZX.BarcodeFormat.UPC_E]);
+      scanReader=new ZX.BrowserMultiFormatReader(hints,300);
+      return scanReader.decodeFromConstraints({video:{facingMode:'environment',width:{ideal:1280}}},'scV',function(res){if(res&&res.getText)found(res.getText())});
+    }).catch(function(e){
+      var denied=e&&/NotAllowed|Permission/i.test(e.name+e.message);
+      msg.textContent=denied?'Camera access is off for Fuel. Allow it in your phone’s settings, or type the barcode number.':'The camera couldn’t start. Type the barcode number instead.';
+      var v=$('scV');if(v)v.parentNode.hidden=true;
+    });
+  },stopScan);
+}
+function packServ(d){var u=d.units[0],g=u[1]<=1?100:u[1],m=g/100;return{name:d.name,unit:u[0]==='serving'?fmt(g)+' g':'1 '+u[0]+' ('+fmt(g)+' g)',k:d.k*m,p:d.p*m,c:d.c*m,f:d.f*m,fi:d.fi*m}}
+
 function searchSheet(m){
   if(m)meal=m;var picked=null,shown=[];
   openSheet('Find food',mealChips()+
-    '<div class="fld search">'+ico('search')+'<input id="q" type="search" placeholder="Oats, chicken, banana, roti" autocomplete="off" enterkeyhint="search"></div>'+
+    '<div class="srow"><div class="fld search">'+ico('search')+'<input id="q" type="search" placeholder="Oats, chicken, Maggi, Big Mac" autocomplete="off" enterkeyhint="search"></div>'+
+    '<button class="circ press" id="scan" aria-label="Scan a barcode">'+ico('scan')+'</button></div>'+
     '<div class="res" id="results"></div><button class="btn2 press" id="toQuick">Enter calories yourself</button>',function(root){
     bindChips(root);
     function fd(f,i){return'<button class="fd" data-i="'+i+'"><span><b>'+esc(f.name)+'</b><small>'+esc(f.unit)+'</small></span><span class="k num">'+fmt(f.k)+'</span></button>'}
@@ -660,12 +739,28 @@ function searchSheet(m){
       }else{
         search(q,40).forEach(function(r){shown.push(asServ(r.f))});
         shown.forEach(function(f,i){h+=fd(f,i)});
-        if(!shown.length)h='<p class="hint" style="padding:14px">No match for “'+esc(q)+'”. Try Describe and the AI will work it out, or enter the calories yourself.</p>';
+        if(!shown.length)h='<p class="hint" style="padding:14px 4px 4px">No match for “'+esc(q)+'” in Fuel’s foods.</p>';
+        /* packaged products: one search when asked (the free database allows only a few a minute) */
+        if(/^\d{8,14}$/.test(q))h='<button class="offbtn press" id="offCode">'+ico('scan')+'<span><b>Look up barcode '+esc(q)+'</b><small>Packaged foods database</small></span></button>'+h;
+        else h+=offRes&&offRes.q===q?offRes.html:'<button class="offbtn press" id="offGo">'+ico('search')+'<span><b>Search packaged foods for “'+esc(q)+'”</b><small>Brands and products from their labels, like Maggi, Amul, Oreo</small></span></button>';
       }
       $('results').innerHTML=h;
+      var og=$('offGo');if(og)og.onclick=function(){offRun(q)};
+      var oc=$('offCode');if(oc)oc.onclick=function(){hap('light');oc.disabled=true;offBarcode(q).then(function(f){if(!f){toast('That barcode isn’t in the database yet');oc.disabled=false;return}keepFood(f);servingSheet(packServ(f))},function(e){toast(e.message);oc.disabled=false})};
+    }
+    var offRes=null,offList=[];
+    function offRun(q){
+      hap('light');offRes={q:q,html:'<h4>Packaged foods</h4><p class="hint" style="padding:6px 4px">Searching…</p>'};draw();
+      offSearch(q).then(function(list){
+        if(!offRes||offRes.q!==q)return;offList=list;
+        offRes.html='<h4>Packaged foods</h4>'+(list.length?list.map(function(f,i){var s=packServ(f);return'<button class="fd" data-o="'+i+'"><span><b>'+esc(f.name)+'</b><small>'+esc(s.unit)+'</small></span><span class="k num">'+fmt(s.k)+'</span></button>'}).join(''):'<p class="hint" style="padding:6px 4px">No packaged food found. Try fewer words or the brand name.</p>');
+        draw();
+      },function(e){if(!offRes||offRes.q!==q)return;offRes.html='<h4>Packaged foods</h4><p class="hint" style="padding:6px 4px">'+esc(e.message)+'</p>';draw()});
     }
     draw();$('q').addEventListener('input',draw);
-    $('results').onclick=function(e){var b=e.target.closest('.fd');if(!b)return;hap('light');servingSheet(shown[+b.getAttribute('data-i')])};
+    $('scan').onclick=function(){hap('light');scanSheet()};
+    $('results').onclick=function(e){var o=e.target.closest('[data-o]');if(o){hap('light');var f=offList[+o.getAttribute('data-o')];keepFood(f);servingSheet(packServ(f));return}
+      var b=e.target.closest('.fd');if(!b)return;hap('light');servingSheet(shown[+b.getAttribute('data-i')])};
     $('toQuick').onclick=function(){hap('light');quickSheet($('q').value)};
   });
 }
@@ -854,7 +949,22 @@ function resetSheet(){
 var sampleFn=null,sampleImg=false,KEYK='fuel.apikey';
 function getKey(){try{return localStorage.getItem(KEYK)||S.prefs.apikey||''}catch(e){return S.prefs.apikey||''}}
 function setKey(k){try{k?localStorage.setItem(KEYK,k):localStorage.removeItem(KEYK)}catch(e){}S.prefs.apikey=k||'';save()}
-function aiReady(){return!!sampleFn||!!getKey()}
+/* Fuel AI: free, no key (Cloudflare Workers AI, see worker/). A personal Gemini/Anthropic key, if saved, is used instead. */
+/* the real address is added at build time from a GitHub secret (scripts/inject-ai-url.js); 'fuel.aiurl' overrides it for testing */
+var CLOUD_AI=(function(){try{return localStorage.getItem('fuel.aiurl')||''}catch(e){return''}})()||'https://fuel-ai.REPLACE.workers.dev';
+function cloudOn(){return S.prefs.cloudAI!==false&&CLOUD_AI.indexOf('REPLACE')<0}
+function aiReady(){return!!sampleFn||!!getKey()||cloudOn()}
+function cloudAI(body){
+  var ctl=window.AbortController?new AbortController():null,tm=ctl?setTimeout(function(){ctl.abort()},30000):null;
+  return fetch(CLOUD_AI+'/v1/estimate',{method:'POST',signal:ctl?ctl.signal:undefined,headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){
+    if(tm)clearTimeout(tm);
+    return r.json().catch(function(){return{}}).then(function(j){
+      if(r.status===429)throw new Error(j.error==='daily_limit'?'Fuel AI has used today’s free allowance. It’s back tomorrow, or add your own key in Profile.':'Too many AI requests. Wait a minute and try again.');
+      if(!r.ok||typeof j.text!=='string')throw new Error('Fuel AI couldn’t answer. Try again.');
+      return j.text;
+    });
+  },function(e){if(tm)clearTimeout(tm);if(e&&e.name==='AbortError')throw new Error('The AI took too long. Check your connection and try again.');throw new Error('No internet connection.')});
+}
 function initClaude(){
   if(NATIVE||!window.claude||!window.claude.use)return;
   window.claude.use('sample').then(function(s){if(!s)return;sampleFn=s;return Promise.resolve(s.limits?s.limits():{}).then(function(l){sampleImg=!!(l&&l.images)})}).catch(function(){}).then(function(){if(cur==='profile')renderProfile()});
@@ -899,7 +1009,10 @@ function askAI(note,blob){
     return Promise.resolve(sampleFn(p,blob?{images:[blob],modelTier:'complex',cache:false}:{modelTier:'default',cache:false})).then(function(r){return parseAI(r&&r.text)},function(e){
       throw new Error(e&&e.code==='rate_limited'?'Too many requests. Wait a minute and try again.':'The AI could not answer. Try again.')});
   }
-  var key=getKey();if(!key)return Promise.reject(new Error('nokey'));
+  var key=getKey();
+  if(!key&&cloudOn())return(blob?b64(blob):Promise.resolve(null)).then(function(data){
+    return cloudAI(data?{kind:'meal',note:note||'',image:data}:{kind:'meal',note:note||''})}).then(parseAI);
+  if(!key)return Promise.reject(new Error('nokey'));
   return(blob?b64(blob):Promise.resolve(null)).then(function(data){
     if(key.indexOf('sk-ant-')!==0)return gemini(key,p,data,0);
     var content=[];if(data)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:data}});content.push({type:'text',text:p});
@@ -918,7 +1031,8 @@ function shrink(file){
 var aiState=null;
 function aiSheet(mode,camNow,libNow){
   if(!aiReady()){
-    openSheet(mode==='photo'?'Snap a meal':'Describe a meal','<div style="text-align:center;padding:8px 0"><span class="circ" style="width:64px;height:64px;border-radius:20px;margin:0 auto 12px">'+ico('key')+'</span><h3 style="font-size:19px">Turn on photo AI</h3><p class="hint" style="margin-top:6px">Add a free Google Gemini key once, and the camera can read your plate.</p></div><button class="btn press" id="go">Add free key</button>',function(){$('go').onclick=keySheet});
+    openSheet(mode==='photo'?'Snap a meal':'Describe a meal','<div style="text-align:center;padding:8px 0"><span class="circ" style="width:64px;height:64px;border-radius:20px;margin:0 auto 12px">'+ico('key')+'</span><h3 style="font-size:19px">Turn on Fuel AI</h3><p class="hint" style="margin-top:6px">Fuel AI is free and needs no key. It reads your plate from a photo and works out foods that aren’t in the database.</p></div><button class="btn press" id="go">Turn on Fuel AI</button>',function(){$('go').onclick=function(){
+      if(CLOUD_AI.indexOf('REPLACE')>=0){keySheet();return}S.prefs.cloudAI=true;save();hap('success');closeSheet();setTimeout(function(){aiSheet(mode,camNow,libNow)},380)}});
     return;
   }
   aiState={mode:mode,blob:null,items:null,note:'',busy:false};
@@ -1532,28 +1646,44 @@ var STOP={'with':1,'of':1,'and':1,'the':1,'a':1,'an':1,'some':1,'little':1,'bit'
 function nrm(s){return String(s||'').toLowerCase().replace(/&/g,' and ').replace(/[’'`]/g,'').replace(/[^a-z0-9ऀ-ॿ.\/½¼¾\s-]/g,' ').replace(/-/g,' ').replace(/\s+/g,' ').trim()}
 function stem(t){if(t.length>4&&/ies$/.test(t))return t.slice(0,-3)+'y';if(t.length>4&&/(oes|ches|shes)$/.test(t))return t.slice(0,-2);if(t.length>3&&/s$/.test(t)&&!/(ss|us|is)$/.test(t))return t.slice(0,-1);return t}
 function toks(s){return nrm(s).split(' ').filter(function(t){return t&&!STOP[t]}).map(stem)}
-var DB=[],DBK=[];
+var DB=[],DBK=[],DBX={};
 function buildDB(){
   DB=(window.FOOD_DB||[]).map(function(r,i){return{id:'d'+i,name:r[0],al:r[1].split(';'),k:r[2],p:r[3],c:r[4],f:r[5],fi:r[6],units:r[7],pri:r[8]}});
+  /* USDA FoodData Central, loaded after start-up (foods-usda.js); below Fuel's own foods in ranking */
+  (window.FOOD_DB_USDA||[]).forEach(function(r,i){DB.push({id:'u'+i,name:r[0],al:r[1]?r[1].split(';'):[],k:r[2],p:r[3],c:r[4],f:r[5],fi:r[6],units:r[7],pri:r[8]||0,src:'usda'})});
   (S.myFoods||[]).forEach(function(m){DB.push(m)});
-  DBK=[];DB.forEach(function(f){
+  DBK=[];DBX={};DB.forEach(function(f){
     var keys=[f.name.replace(/\(.*?\)/g,'')].concat(f.al);
-    keys.forEach(function(k,ki){var t=toks(k);if(t.length)DBK.push({f:f,t:t,j:t.join(' '),nm:ki===0})});
+    keys.forEach(function(k,ki){var t=toks(k);if(!t.length)return;var e={f:f,t:t,j:t.join(' '),nm:ki===0},n=DBK.push(e)-1,seen={};
+      /* index by the first two letters of each word, so a search only scores keys that share a word start */
+      t.forEach(function(w){var p=w.slice(0,2);if(seen[p])return;seen[p]=1;(DBX[p]||(DBX[p]=[])).push(n)})});
   });
   matchCache={};
+}
+var usdaLoading=false;
+function loadUSDA(){
+  if(usdaLoading||window.FOOD_DB_USDA)return;usdaLoading=true;
+  var s=document.createElement('script');s.src='foods-usda.js';s.async=true;
+  s.onload=function(){buildDB();if(CP)cpRender()};
+  s.onerror=function(){usdaLoading=false};
+  document.body.appendChild(s);
 }
 function lev1(a,b){if(Math.abs(a.length-b.length)>1)return false;var i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++}else{if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}}return e+(a.length-i)+(b.length-j)<=1}
 function tokMatch(q,k){if(q===k)return 1;if(q.length>=4&&k.indexOf(q)===0)return 0.85;if(k.length>=4&&q.indexOf(k)===0)return 0.8;if(q.length>=5&&k.length>=5&&lev1(q,k))return 0.75;return 0}
 var matchCache={};
+var BRANDS={kfc:1,mcdonald:1,wendy:1,popeye:1,starbuck:1,dunkin:1,subway:1,domino:1,chipotle:1,arby:1,hardee:1,kellogg:1,nestle:1,amul:1,haldiram:1,maggi:1,cadbury:1,britannia:1,parle:1,lay:1,oreo:1,nutella:1,quaker:1,heinz:1,pringle:1,cheerio:1,nabisco:1};
 function search(q,limit){
   var qt=toks(q);if(!qt.length)return[];var key=qt.join(' ')+'|'+(limit||0);if(matchCache[key])return matchCache[key];
-  var best={},qj=qt.join(' '),wantRaw=/\braw|dry\b/.test(q);
-  DBK.forEach(function(e){
+  var best={},qj=qt.join(' '),wantRaw=/\braw|dry\b/.test(q),cand={},list=[],qBrands=qt.filter(function(t){return BRANDS[t]});
+  qt.forEach(function(w){(DBX[w.slice(0,2)]||[]).forEach(function(n){if(!cand[n]){cand[n]=1;list.push(DBK[n])}})});
+  list.forEach(function(e){
     var s;
     if(e.j===qj)s=100;
     else{var m=0;qt.forEach(function(t){var b=0;for(var i=0;i<e.t.length;i++){var v=tokMatch(t,e.t[i]);if(v>b)b=v}m+=b});
       var qc=m/qt.length;if(qc<0.5)return;var kc=Math.min(1,m/e.t.length);s=62*qc+28*kc;}
     s+=e.f.pri*6+(e.nm?1:0);if(!wantRaw&&/\(raw|\(dry/.test(e.f.name))s-=6;
+    /* a brand in the search must be in the food: "kfc chicken breast" is KFC's, not plain chicken */
+    if(qBrands.length&&qBrands.some(function(b){return e.t.indexOf(b)<0&&e.f.name.toLowerCase().replace(/[’']/g,'').indexOf(b)<0}))s-=30;
     if(!best[e.f.id]||best[e.f.id].s<s)best[e.f.id]={f:e.f,s:s};
   });
   var out=Object.keys(best).map(function(k){return best[k]}).sort(function(a,b){return b.s-a.s}).slice(0,limit||8);
@@ -1662,6 +1792,9 @@ function geminiRaw(key,p){
 }
 function aiResolveLines(lines){
   var key=getKey();
+  if(!sampleFn&&!key&&cloudOn()){
+    return cloudAI({kind:'lines',lines:lines}).then(function(t){var a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0)throw new Error('Could not read the AI reply.');return JSON.parse(t.slice(a,b+1)).items||[]});
+  }
   if(!sampleFn&&key&&key.indexOf('sk-ant-')!==0){
     return geminiRaw(key,aiLinesPrompt(lines)).then(function(t){var a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0)throw new Error('Could not read the AI reply.');return JSON.parse(t.slice(a,b+1)).items||[]});
   }
@@ -1753,7 +1886,7 @@ function cpRender(keepOpen){
     h+='<div class="cpr '+st+(CP.open===r.i?' open':'')+'"><button class="cprh" data-row="'+r.i+'">'+
       '<span class="cpn"><b>'+(r.ok?esc(r.name)+(r.ai?'<span class="tag">AI</span>':''):esc(r.p.raw.trim()))+'</b><small class="num">'+
       (r.ok?esc(r.label)+(r.grams?' · '+fmt(r.grams)+' g':'')+' · P '+r1(r.pr)+' · C '+r1(r.c)+' · F '+r1(r.fa)+' · Fi '+r1(r.fi)
-        :st==='wait'?'Looking it up…':aiReady()?'Not in the database yet. Tap to fix or wait for AI':'Not found. Tap to pick a food, or add a free AI key')+'</small></span>'+
+        :st==='wait'?'Looking it up…':aiReady()?'Not in the database yet. Tap to fix or wait for AI':'Not found. Tap to pick a food, or turn on Fuel AI in Profile')+'</small></span>'+
       '<span class="cpk num">'+(r.ok?fmt(r.k):st==='wait'?'<i class="spin"></i>':'?')+'</span></button>';
     if(CP.open===r.i){
       h+='<div class="cpx">';
@@ -1961,11 +2094,13 @@ function boot(){
   try{applyTheme()}catch(e){}
   renderToday();
   setTimeout(function(){$('p-today').classList.add('quiet')},900);
+  setTimeout(loadUSDA,700);
   var ready=NATIVE?loadDurable():Promise.resolve(false);
   ready.then(function(changed){
     if(changed){dirty();buildDB();applyTheme();renderToday()}
     if(!S.profile)openOnboarding(0);
     if(S.prefs.health)syncHealth(false);
+    if(S.prefs.cloudAI===undefined)S.prefs.cloudAI=true;
     initClaude();initUrls();burstInbox();
     if(IOS){if(S.prefs.live===undefined)S.prefs.live=true;if(S.prefs.liveFast===undefined)S.prefs.liveFast=true;liveBudget(true);liveFast()}
     if(IOS&&S.profile&&!S.prefs.health&&S.prefs.motion!=='denied'&&S.prefs.motion!==false){S.prefs.hkBlocked=true;setTimeout(function(){syncMotion(false)},1800)}
