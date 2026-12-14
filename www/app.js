@@ -519,7 +519,8 @@ function renderProfile(){
     '<span class="status '+(aiReady()?'ok':'off')+'">'+(aiReady()?'On':'Off')+'</span></div>'+
     (sampleFn?'':'<button class="btn2 press" id="pfKey">'+(key?'Change key':'Add Gemini key')+'</button>')+'</div>'+
   '<div class="card list">'+
-    '<button class="row press" id="pfExport"><span class="rl"><b>Copy my data</b><small>All logs as text, for backup</small></span>'+ico('chev','chev')+'</button>'+
+    '<button class="row press" id="pfExport"><span class="rl"><b>Back up my data</b><small>A file or text with all your logs</small></span>'+ico('chev','chev')+'</button>'+
+    '<button class="row press" id="pfRestore"><span class="rl"><b>Restore from backup</b><small>Move your data from another phone or PC</small></span>'+ico('chev','chev')+'</button>'+
     '<button class="row press" id="pfReset"><span class="rl"><b style="color:var(--bad)">Erase everything</b><small>Food, weight, water and plan on this phone</small></span>'+ico('chev','chev')+'</button>'+
   '</div>'+
   '<p class="hint" style="text-align:center;padding:4px 0 10px">Food values: USDA FoodData Central and IFCT 2017. Plan: Mifflin–St Jeor. Estimates, not medical advice.</p>';
@@ -537,6 +538,7 @@ function renderProfile(){
   $('pfExport').onclick=function(){hap('light');exportData()};
   bindBadges($('profile'));bindReminders($('profile'));
   $('pfReset').onclick=function(){hap('warning');resetSheet()};
+  $('pfRestore').onclick=function(){hap('light');restoreSheet()};
   $('profile').querySelectorAll('.sw').forEach(function(sw){sw.onclick=function(){var k=sw.getAttribute('data-pref');S.prefs[k]=!S.prefs[k];sw.setAttribute('aria-checked',S.prefs[k]);hap('medium');save();if(k==='addExercise')renderToday();if(k==='live')liveBudget(true);if(k==='liveFast'){liveFastKey='?';liveFast()}}});
 }
 function swRow(k,t,s){return'<div class="row"><span class="rl"><b>'+t+'</b><small>'+s+'</small></span><button class="sw" role="switch" data-pref="'+k+'" aria-checked="'+!!S.prefs[k]+'" aria-label="'+t+'"></button></div>'}
@@ -793,10 +795,48 @@ function keySheet(){
     if($('rm'))$('rm').onclick=function(){setKey('');hap('medium');closeSheet();renderProfile();toast('Key removed')};
   });
 }
+/* ---------- backup & restore (moves your data between phone and PC) ---------- */
+function backupName(){return'fuel-backup-'+today()+'.json'}
 function exportData(){
-  var s=snapshot();
-  (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(s):Promise.reject()).then(function(){hap('success');toast('Copied. Paste it into Notes to keep a backup.')},function(){
-    openSheet('Your data','<p class="hint">Select all and copy.</p><div class="fld"><textarea readonly style="min-height:220px;font-size:12px">'+esc(s)+'</textarea></div>')});
+  var n=S.entries.length;
+  openSheet('Back up your data','<p class="hint">'+fmt(n)+' food'+(n===1?'':'s')+', your weigh-ins, water, fasts and plan. Keep the backup somewhere safe, like Google Drive or OneDrive, then use <b style="color:var(--ink)">Restore from backup</b> on your other device.</p>'+
+    (NATIVE?'':'<button class="btn press" id="bkFile">Save backup file</button>')+
+    '<button class="'+(NATIVE?'btn':'btn2')+' press" id="bkCopy">Copy backup text</button>',function(){
+    var f=$('bkFile');if(f)f.onclick=function(){
+      try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([snapshot()],{type:'application/json'}));a.download=backupName();
+        document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000);hap('success');closeSheet();toast('Backup saved')}catch(e){toast('Couldn’t save the file')}};
+    $('bkCopy').onclick=function(){var s=snapshot();
+      (navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(s):Promise.reject()).then(function(){hap('success');closeSheet();toast('Copied. Paste it into Notes or a file to keep it.')},function(){
+        $('shB').querySelector('#bkCopy').outerHTML='<p class="hint">Select all and copy.</p><div class="fld"><textarea readonly style="min-height:200px;font-size:12px">'+esc(s)+'</textarea></div>'})};
+  });
+}
+function parseBackup(txt){
+  try{var j=JSON.parse(String(txt||'').trim().replace(/^﻿/,''));
+    if(j&&typeof j==='object'&&Array.isArray(j.entries)&&(j.profile||j.entries.length||j.weights))return j}catch(e){}
+  return null;
+}
+function restoreSheet(){
+  openSheet('Restore from backup','<p class="hint">Open a Fuel backup file, or paste the backup text. This <b style="color:var(--ink)">replaces everything</b> in Fuel on this device.</p>'+
+    '<label class="btn2 press" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Open backup file<input type="file" id="rsFile" accept=".json,.txt,application/json,text/plain" hidden></label>'+
+    '<div class="fld"><textarea id="rsTxt" placeholder="…or paste the backup text here" style="min-height:120px;font-size:12px"></textarea></div>'+
+    '<p class="hint" id="rsMsg" hidden></p><button class="btn press" id="rsGo" disabled>Restore</button>',function(){
+    var found=null,msg=$('rsMsg'),btn=$('rsGo');
+    function check(txt){found=parseBackup(txt);msg.hidden=!txt;btn.disabled=!found;
+      if(!txt)return;
+      if(!found){msg.style.color='var(--bad)';msg.textContent='That isn’t a Fuel backup.';return}
+      var days={};found.entries.forEach(function(e){days[e.date]=1});var ks=Object.keys(days).sort();
+      var nf=found.entries.length,nw=Object.keys(found.weights||{}).length;
+      msg.style.color='';msg.textContent='Found '+fmt(nf)+' food'+(nf===1?'':'s')+(ks.length?' from '+ks[0]+' to '+ks[ks.length-1]:'')+', '+nw+' weigh-in'+(nw===1?'':'s')+(found.profile?' and your plan':'')+'.'}
+    $('rsTxt').oninput=function(){check(this.value)};
+    $('rsFile').onchange=function(){var f=this.files&&this.files[0];if(!f)return;
+      var r=new FileReader();r.onload=function(){$('rsTxt').value=r.result;check(r.result)};r.readAsText(f)};
+    btn.onclick=function(){if(!found)return;hap('heavy');btn.disabled=true;
+      S={entries:[],weights:{},water:{},profile:null,prefs:{health:false,writeFood:false,addExercise:false,custom:null},health:{},lastSync:0};
+      applyLoaded(found);var s=snapshot();
+      try{localStorage.setItem(KEY,s)}catch(e){}
+      call('Preferences','set',{key:KEY,value:s}).catch(function(){}).then(function(){location.reload()});
+    };
+  });
 }
 function resetSheet(){
   openSheet('Erase everything?','<p class="hint">This deletes every food, weigh-in, water log and your plan from Fuel on this phone. Data already saved to Apple Health stays there. This can’t be undone.</p><button class="btn2 danger press" id="go" style="background:rgba(255,90,103,.14)">Erase all data</button><button class="btn2 press" id="no">Cancel</button>',function(){
@@ -1037,7 +1077,9 @@ function obHTML(n){
     '<div style="display:flex;flex-direction:column;gap:16px;margin-top:14px">'+
     '<div class="feat"><span class="fi">'+ico('pen')+'</span><span><b>Type it, done</b><small>“2 eggs, 1 slice toast” or “2 roti, 1 bowl dal”: calories and macros appear as you type</small></span></div>'+
     '<div class="feat"><span class="fi">'+ico('target')+'</span><span><b>A plan for your body</b><small>Calories and macros from your height, weight and goal</small></span></div>'+
-    '<div class="feat"><span class="fi">'+ico('heart')+'</span><span><b>Apple Health sync</b><small>Steps, burned calories and weigh-ins in one place</small></span></div></div>';
+    (!IOS?'<div class="feat"><span class="fi">'+ico('drop')+'</span><span><b>Water and fasting</b><small>Glasses of water and a fasting timer, next to your food</small></span></div></div>':
+    '<div class="feat"><span class="fi">'+ico('heart')+'</span><span><b>Apple Health sync</b><small>Steps, burned calories and weigh-ins in one place</small></span></div></div>')+
+    '<button class="link press" id="obRestore" style="display:block;margin:22px auto 0;background:none;border:0;font-size:14px">I have a backup from another device</button>';
   if(n===1)return'<h1>About you</h1><p>Used to estimate how many calories your body burns.</p>'+
     '<div class="fld"><label for="oName">First name (optional)</label><input id="oName" type="text" autocomplete="given-name" value="'+esc(d.name)+'" placeholder="Your name"></div>'+
     '<div class="opts">'+opt('m',d.sex,'<b class="num">M</b>','Male','','sex')+opt('f',d.sex,'<b class="num">F</b>','Female','','sex')+'</div>'+
@@ -1059,6 +1101,7 @@ function obHTML(n){
 }
 function obMount(el,n){
   var d=OB.d;
+  var rb=el.querySelector('#obRestore');if(rb)rb.onclick=function(){hap('light');restoreSheet()};
   el.addEventListener('click',function(e){
     var o=e.target.closest('.opt');if(o){hap('tick');var k=o.getAttribute('data-k'),v=o.getAttribute('data-v');d[k]=k==='activity'?+v:v;
       el.querySelectorAll('.opt[data-k="'+k+'"]').forEach(function(x){x.setAttribute('aria-pressed',x===o)});if(k==='goal')goalExtra();}

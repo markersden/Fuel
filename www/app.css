@@ -183,9 +183,9 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .fab.open svg.i{transform:rotate(45deg)}
 
 /* ---------- sheets ---------- */
-.scrim{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);opacity:0;transition:opacity .35s var(--ease);pointer-events:none}
+.scrim{position:fixed;inset:0;z-index:52;background:rgba(0,0,0,.55);opacity:0;transition:opacity .35s var(--ease);pointer-events:none}
 .scrim.on{opacity:1;pointer-events:auto}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:31;max-height:calc(100% - var(--st) - 24px);display:flex;flex-direction:column;background:var(--s1);border-radius:26px 26px 0 0;border-top:.5px solid rgba(255,255,255,.1);transform:translate3d(0,105%,0);transition:transform .5s var(--spring);will-change:transform;visibility:hidden}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:53;max-height:calc(100% - var(--st) - 24px);display:flex;flex-direction:column;background:var(--s1);border-radius:26px 26px 0 0;border-top:.5px solid rgba(255,255,255,.1);transform:translate3d(0,105%,0);transition:transform .5s var(--spring);will-change:transform;visibility:hidden}
 .sheet.on{transform:none;visibility:visible}
 .sheet.drag{transition:none}
 .sheet .grab{flex:none;padding:8px 0 4px;display:flex;justify-content:center;touch-action:none}
@@ -308,7 +308,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .sumc .big b{font-size:56px}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tab) + 12px);z-index:40;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:18px;padding:12px 12px 12px 16px;display:flex;align-items:center;gap:10px;font-weight:650;box-shadow:0 18px 40px -12px rgba(0,0,0,.7);transform:translate3d(0,140%,0);opacity:0;transition:transform .45s var(--spring),opacity .25s;pointer-events:none}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(var(--tab) + 12px);z-index:54;max-width:520px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:18px;padding:12px 12px 12px 16px;display:flex;align-items:center;gap:10px;font-weight:650;box-shadow:0 18px 40px -12px rgba(0,0,0,.7);transform:translate3d(0,140%,0);opacity:0;transition:transform .45s var(--spring),opacity .25s;pointer-events:none}
 .toast.on{transform:none;opacity:1;pointer-events:auto}
 .toast span{flex:1}
 .toast button{color:#c2410c;font-weight:800;padding:4px 8px}

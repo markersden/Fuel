@@ -1,0 +1,36 @@
+{
+  "name": "fuel-desktop",
+  "productName": "Fuel",
+  "version": "1.0.0",
+  "description": "Fuel calorie tracker for Windows",
+  "author": "markersden",
+  "license": "MIT",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "prepare-www": "node prepare.js",
+    "start": "node prepare.js && electron .",
+    "dist": "node prepare.js && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.fuel.calorietracker.desktop",
+    "productName": "Fuel",
+    "files": ["main.js", "www/**/*"],
+    "directories": { "output": "dist" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Fuel",
+      "artifactName": "Fuel-Setup.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
